@@ -245,6 +245,32 @@ export async function updatePanditStatus(
   }
 }
 
+/** "14:30" / "14:30:00" / "2:30 PM" → "2:30 PM" */
+function formatBirthTimeAmPm(raw: string): string {
+  const text = raw.trim();
+  if (!text || text === "—") return text;
+
+  const withMeridian = text.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(am|pm)\b/i);
+  if (withMeridian) {
+    let hour = Number(withMeridian[1]);
+    const minute = withMeridian[2];
+    const meridian = withMeridian[3].toUpperCase();
+    if (hour === 0) hour = 12;
+    if (hour > 12) hour -= 12;
+    return `${hour}:${minute} ${meridian}`;
+  }
+
+  const clock = text.match(/^(\d{1,2}):(\d{2})/);
+  if (!clock) return text;
+  let hour = Number(clock[1]);
+  const minute = clock[2];
+  if (!Number.isFinite(hour) || hour < 0 || hour > 23) return text;
+  const meridian = hour >= 12 ? "PM" : "AM";
+  hour = hour % 12;
+  if (hour === 0) hour = 12;
+  return `${hour}:${minute} ${meridian}`;
+}
+
 function mapCustomerDetails(
   data: Record<string, unknown>,
   msisdn: string,
@@ -252,7 +278,7 @@ function mapCustomerDetails(
   const fullName = String(data.fullName || data.name || "").trim();
   const birthDate = String(data.birthDate || data.dob || "").trim();
   const birthTimeRaw = String(data.birthTime || data.tob || "").trim();
-  const birthTime = birthTimeRaw.replace(/^(\d{1,2}:\d{2}).*$/, "$1");
+  const birthTime = formatBirthTimeAmPm(birthTimeRaw);
   const birthPlace = String(data.birthPlace || data.pob || "").trim();
 
   return {
