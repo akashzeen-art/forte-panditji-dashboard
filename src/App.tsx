@@ -334,36 +334,40 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [paymentResendIn]);
 
-  // Restore customer details after refresh / login on another device while BUSY
+  // Current status comes from the pandit API. If that status is BUSY,
+  // restore the live customer's details (refresh and other-device login).
   useEffect(() => {
     if (panditDigits.length !== 10 || view !== "dashboard" || !profile) return;
 
     const profileStatus = statusLabel(profile.status);
     if (profileStatus !== "BUSY") {
-      // Call ended elsewhere — drop stale local session
-      if (qrCustomerRef.current.length === 10) return;
-      clearActiveCallSession();
+      if (qrCustomerRef.current.length === 10) {
+        clearConnectedCustomer();
+      } else {
+        clearActiveCallSession();
+      }
       return;
     }
-
-    if (qrCustomerRef.current.length === 10) return;
 
     let cancelled = false;
 
     const restore = async () => {
-      const stored = loadActiveCallSession(panditDigits);
-      if (stored?.customer) {
-        if (cancelled) return;
-        await attachConnectedCustomer(stored.customer, stored.portalId, panditDigits);
-        return;
-      }
-
       try {
         const latest = await fetchLatestConnectedCustomer(panditDigits);
-        if (cancelled || !latest?.customer) return;
-        await attachConnectedCustomer(latest.customer, undefined, panditDigits);
+        if (cancelled) return;
+        if (latest?.customer) {
+          if (qrCustomerRef.current === latest.customer) return;
+          await attachConnectedCustomer(latest.customer, undefined, panditDigits);
+          return;
+        }
       } catch {
-        /* ignore — wait for socket */
+        /* fall through to this browser's saved call */
+      }
+
+      if (cancelled || qrCustomerRef.current.length === 10) return;
+      const stored = loadActiveCallSession(panditDigits);
+      if (stored?.customer) {
+        await attachConnectedCustomer(stored.customer, stored.portalId, panditDigits);
       }
     };
 
@@ -371,7 +375,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [panditDigits, view, profile, attachConnectedCustomer]);
+  }, [panditDigits, view, profile, attachConnectedCustomer, clearConnectedCustomer]);
 
   useEffect(() => {
     if (panditDigits.length !== 10 || view !== "dashboard") return;
@@ -389,17 +393,8 @@ export default function App() {
     const refresh = () => {
       fetchPanditByMobile(panditDigits)
         .then((data) => {
-          setProfile((prev) => {
-            if (!prev) return data;
-            // Keep optimistic BUSY while a caller is connected if API lags
-            if (
-              qrCustomerRef.current.length === 10 &&
-              normalizeApiStatus(data.status) === "AVAILABLE"
-            ) {
-              return { ...data, status: "BUSY" };
-            }
-            return data;
-          });
+          // Server status wins on refresh / other device (AVAILABLE, BUSY, OFFLINE).
+          setProfile(data);
         })
         .catch(() => {});
     };

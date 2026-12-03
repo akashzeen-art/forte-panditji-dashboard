@@ -391,9 +391,30 @@ export type PaymentLinkPayload = {
   itemCode: string;
 };
 
+/** Ended calls have hangupBy LegA/LegB. A live call has no real hangup yet. */
+function isLivePanditCall(row: Record<string, unknown>): boolean {
+  const hangup = String(row.hangupBy || row.hangup_by || "")
+    .trim()
+    .toUpperCase();
+  const ended =
+    hangup.length > 0 &&
+    hangup !== "NA" &&
+    hangup !== "NONE" &&
+    hangup !== "NULL" &&
+    hangup !== "-";
+  if (ended) return false;
+
+  const customerStatus = String(row.customerStatus || row.customer_status || "").toLowerCase();
+  const agentStatus = String(row.agentStatus || row.agent_status || "").toLowerCase();
+  if (customerStatus.includes("not connected") || agentStatus === "none") return false;
+
+  const blob = `${customerStatus} ${agentStatus}`;
+  return /connect|calling|ring|progress|answer|oncall|in call|busy/.test(blob);
+}
+
 /**
  * GET /api/astro/pandit/call-data?agent=
- * Used to restore the connected customer after refresh / login on another device.
+ * Returns the customer on the pandit's live call (refresh / other device).
  */
 export async function fetchLatestConnectedCustomer(
   agentMobile: string,
@@ -411,18 +432,14 @@ export async function fetchLatestConnectedCustomer(
   const rows = Array.isArray(data.content) ? data.content : [];
   for (const raw of rows) {
     const row = raw as Record<string, unknown>;
-    const customer = normalizeMobile(String(row.customerNumber || ""));
-    const customerStatus = String(row.customerStatus || "").toLowerCase();
-    const agentStatus = String(row.agentStatus || "").toLowerCase();
-    const connected =
-      customerStatus.includes("connected") || agentStatus.includes("connected");
-    if (customer.length === 10 && connected) {
-      return {
-        customer,
-        callDate: String(row.callDate || ""),
-        callTime: String(row.callTime || ""),
-      };
-    }
+    if (!isLivePanditCall(row)) continue;
+    const customer = normalizeMobile(String(row.customerNumber || row.customer_number || ""));
+    if (customer.length !== 10) continue;
+    return {
+      customer,
+      callDate: String(row.callDate || row.call_date || ""),
+      callTime: String(row.callTime || row.call_time || ""),
+    };
   }
   return null;
 }
@@ -690,9 +707,19 @@ export async function fetchPanditHistory(
   return { purchaseHistory, callHistory };
 }
 
-/** Login: load profile then set AVAILABLE */
+/**
+ * Login: keep the server status.
+ * A pandit already on a call stays BUSY so the other device can show that customer.
+ * Otherwise mark AVAILABLE.
+ */
 export async function loginPandit(mobile: string): Promise<PanditProfile> {
   const profile = await fetchPanditByMobile(mobile);
+  const current = normalizeApiStatus(profile.status);
+  if (current === "BUSY") {
+    storeMobile(profile.phoneNumber);
+    storeProfile(profile);
+    return profile;
+  }
   await updatePanditStatus(profile.phoneNumber, "AVAILABLE");
   const loggedIn: PanditProfile = { ...profile, status: "AVAILABLE" };
   storeMobile(profile.phoneNumber);
