@@ -1,7 +1,7 @@
 export const API_UPSTREAM =
-  import.meta.env.VITE_API_UPSTREAM || "https://myastrosutra.online";
+  import.meta.env.VITE_API_UPSTREAM || "https://myastrosutra.live";
 
-const BRAND_HOSTS = ["myastrosutra.online", "myastrosutra.live", "panditji.myastrosutra.online"];
+const BRAND_HOSTS = ["myastrosutra.live", "myastrosutra.live", "panditji.myastrosutra.live"];
 
 export function isBrandHost(hostname?: string): boolean {
   const host = (hostname ?? window.location.hostname).replace(/^www\./i, "");

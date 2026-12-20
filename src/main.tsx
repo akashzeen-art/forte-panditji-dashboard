@@ -6,7 +6,7 @@ import "./index.css";
 
 // Suppress Firebase Installations 400 noise — caused by the domain not being
 // added to Firebase Console → Authentication → Settings → Authorised domains.
-// Fix: add panditji.myastrosutra.online there. Until then, silence the error.
+// Fix: add panditji.myastrosutra.live there. Until then, silence the error.
 const _origError = console.error.bind(console);
 console.error = (...args: unknown[]) => {
   const msg = String(args[0] ?? "");

@@ -5,7 +5,7 @@
 # Proxy API + WebSocket (SockJS) to production backend
 [[redirects]]
   from = "/api/*"
-  to = "https://myastrosutra.online/api/:splat"
+  to = "https://myastrosutra.live/api/:splat"
   status = 200
   force = true
 

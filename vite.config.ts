@@ -12,12 +12,12 @@ export default defineConfig({
     strictPort: false,
     proxy: {
       "/api/astro": {
-        target: "https://myastrosutra.online",
+        target: "https://myastrosutra.live",
         changeOrigin: true,
         secure: true,
       },
       "/api/ws": {
-        target: "https://myastrosutra.online",
+        target: "https://myastrosutra.live",
         changeOrigin: true,
         secure: true,
         ws: true,

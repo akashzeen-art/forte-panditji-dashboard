@@ -138,6 +138,23 @@ function isStoneItem(item: ConsultationItem): boolean {
   return item.category.trim().toUpperCase() === "STONE";
 }
 
+/** Group labels taken from catalog product names. */
+const PRODUCT_GROUPS = ["Pujas", "Dosh", "Upay", "Jaap"] as const;
+type ProductGroup = (typeof PRODUCT_GROUPS)[number];
+
+function productGroupOf(item: ConsultationItem): ProductGroup | null {
+  const name = (item.productName || item.description).toLowerCase();
+  if (name.includes("upay") || name.includes("upaay") || name.includes("upaya")) {
+    return "Upay";
+  }
+  if (name.includes("jaap")) return "Jaap";
+  if (name.includes("dosh")) return "Dosh";
+  if (name.includes("puja") || item.category.trim().toLowerCase() === "pujas") {
+    return "Pujas";
+  }
+  return null;
+}
+
 export default function App() {
   const [view, setView] = useState<View>("login");
   const [mobile, setMobile] = useState("");
@@ -162,6 +179,7 @@ export default function App() {
   const [catalog, setCatalog] = useState<ConsultationItem[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
+  const [productGroup, setProductGroup] = useState<ProductGroup>("Pujas");
   const [sendingItemId, setSendingItemId] = useState<number | null>(null);
   /** Product that was sent — other Send buttons stay disabled; this one can Resend after 30s. */
   const [lockedSendItemId, setLockedSendItemId] = useState<number | null>(null);
@@ -231,10 +249,22 @@ export default function App() {
     [panditDigits],
   );
 
-  const poojaCatalog = useMemo(
-    () => catalog.filter((item) => !isStoneItem(item)),
-    [catalog],
-  );
+  const groupedCatalog = useMemo(() => {
+    const groups: Record<ProductGroup, ConsultationItem[]> = {
+      Pujas: [],
+      Dosh: [],
+      Upay: [],
+      Jaap: [],
+    };
+    for (const item of catalog) {
+      if (isStoneItem(item)) continue;
+      const group = productGroupOf(item);
+      if (group) groups[group].push(item);
+    }
+    return groups;
+  }, [catalog]);
+
+  const visibleCatalog = groupedCatalog[productGroup];
 
   const syncConnection = useCallback(() => {
     setWsConnected(isSocketConnected());
@@ -885,6 +915,166 @@ export default function App() {
         ) : (
           profile && (
             <div className="flex flex-1 flex-col pb-4">
+
+              {/* Catalog */}
+              <section className="sutra-card mb-5 rounded-3xl p-4">
+                <div className="mb-3 flex items-start gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e8d9c8] bg-[#fff7ed] text-[#9a3412]">
+                    <Sparkles className="h-4 w-4" />
+                  </span>
+                  <SectionTitle
+                    eyebrow="Dakshina & seva"
+                    title="Products"
+                    hint="Grouped from the product name"
+                  />
+                </div>
+
+                <div className="mb-3 grid grid-cols-4 gap-1.5">
+                  {PRODUCT_GROUPS.map((group) => {
+                    const active = productGroup === group;
+                    const count = groupedCatalog[group].length;
+                    return (
+                      <button
+                        key={group}
+                        type="button"
+                        onClick={() => setProductGroup(group)}
+                        className={`rounded-xl border px-1 py-2 text-center text-xs font-bold transition ${
+                          active
+                            ? "border-[#9a3412] bg-[#9a3412] text-white shadow-sm"
+                            : "border-[#e8d9c8] bg-white text-stone-700 hover:bg-[#fff7ed]"
+                        }`}
+                      >
+                        {group}
+                        <span className={`mt-0.5 block text-[10px] font-semibold ${active ? "text-white/80" : "text-stone-400"}`}>
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  className={`mb-3 flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold ${
+                    qrCustomer.length === 10
+                      ? "border-green-300 bg-green-50 text-green-900"
+                      : "border-stone-200 bg-stone-50 text-stone-500"
+                  }`}
+                >
+                  <span
+                    className={`h-2 w-2 shrink-0 rounded-full ${
+                      qrCustomer.length === 10 ? "animate-pulse bg-green-600" : "bg-stone-400"
+                    }`}
+                  />
+                  {qrCustomer.length === 10
+                    ? "Customer connected — choose an item to send"
+                    : "Connect a call to enable Send"}
+                </div>
+
+                {catalogLoading ? (
+                  <p className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-3 text-sm text-stone-600">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading items…
+                  </p>
+                ) : catalogError ? (
+                  <p className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+                    {catalogError}
+                  </p>
+                ) : visibleCatalog.length === 0 ? (
+                  <p className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm text-stone-500">
+                    No {productGroup} products available.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {visibleCatalog.map((item) => {
+                      const busy = sendingItemId === item.id;
+                      const isLockedProduct = lockedSendItemId === item.id;
+                      const otherLocked =
+                        lockedSendItemId != null && lockedSendItemId !== item.id;
+                      const canResend =
+                        isLockedProduct && paymentResendIn <= 0 && !busy;
+                      const waitingResend =
+                        isLockedProduct && paymentResendIn > 0 && !busy;
+                      const canSend =
+                        qrCustomer.length === 10 &&
+                        lockedSendItemId == null &&
+                        sendingItemId == null;
+                      const disabled =
+                        qrCustomer.length !== 10 ||
+                        otherLocked ||
+                        (lockedSendItemId == null && sendingItemId != null && !busy) ||
+                        (isLockedProduct && paymentResendIn > 0);
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex aspect-square flex-col rounded-2xl border p-3 ${
+                            otherLocked
+                              ? "border-stone-200 bg-stone-100/90 opacity-70"
+                              : isLockedProduct
+                                ? "border-green-300 bg-green-50/70 shadow-sm"
+                                : "border-[#e8d9c8] bg-gradient-to-br from-white to-[#fff7ed] shadow-sm"
+                          }`}
+                        >
+                          <p className="line-clamp-3 min-h-[3.75rem] text-sm font-semibold leading-snug text-stone-900">
+                            {item.productName}
+                          </p>
+                          <div className="mt-auto flex shrink-0 flex-col gap-2 pt-2">
+                            <p className="text-base font-bold tabular-nums text-[#9a3412] sm:text-lg">
+                              ₹{item.amount.toLocaleString("en-IN")}
+                            </p>
+                            <button
+                              type="button"
+                              disabled={disabled && !busy}
+                              onClick={() => {
+                                if (canResend) {
+                                  void handleResendPaymentLink(item);
+                                  return;
+                                }
+                                if (canSend) void handleSendPaymentLink(item);
+                              }}
+                              className={`inline-flex h-9 w-full shrink-0 items-center justify-center rounded-lg text-xs font-bold transition ${
+                                otherLocked || (disabled && !busy && !canResend)
+                                  ? "cursor-not-allowed bg-stone-200 text-stone-500"
+                                  : canResend
+                                    ? "bg-green-700 text-white hover:bg-green-800 active:scale-[0.98]"
+                                    : waitingResend
+                                      ? "cursor-not-allowed bg-stone-300 text-stone-600"
+                                      : "sutra-btn active:scale-[0.98]"
+                              }`}
+                            >
+                              {busy ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : canResend ? (
+                                "Resend"
+                              ) : waitingResend ? (
+                                `Resend in ${paymentResendIn}s`
+                              ) : otherLocked ? (
+                                "Locked"
+                              ) : (
+                                "Send"
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {paymentLinkResult && (
+                  <p
+                    className={`mt-3 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm ${
+                      paymentLinkResult.ok
+                        ? "border-green-200 bg-green-50 text-green-900"
+                        : "border-red-200 bg-red-50 text-red-700"
+                    }`}
+                  >
+                    {paymentLinkResult.ok && <Check className="h-4 w-4 shrink-0" />}
+                    {paymentLinkResult.text}
+                  </p>
+                )}
+              </section>
+
               {/* Profile hero */}
               <section className="sutra-card mb-5 overflow-hidden rounded-3xl">
                 <div className="border-b border-[#e8d9c8] bg-gradient-to-r from-[#fff7ed] via-[#fff7ed]/70 to-transparent px-5 py-4">
@@ -1013,6 +1203,7 @@ export default function App() {
                           ["Date of Birth", callerDetails?.birthDate || "—"],
                           ["Time of Birth", callerDetails?.birthTime || "—"],
                           ["Place of Birth", callerDetails?.birthPlace || "—"],
+                          ["Portal ID", callerDetails?.portalId || "—"],
                         ].map(([label, value]) => (
                           <tr key={label} className="bg-white/90">
                             <th className="w-[42%] whitespace-nowrap bg-[#fff7ed] px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#9a3412]/80">
@@ -1024,141 +1215,6 @@ export default function App() {
                       </tbody>
                     </table>
                   </div>
-                )}
-              </section>
-
-              {/* Catalog */}
-              <section className="sutra-card mb-5 rounded-3xl p-4">
-                <div className="mb-3 flex items-start gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e8d9c8] bg-[#fff7ed] text-[#9a3412]">
-                    <Sparkles className="h-4 w-4" />
-                  </span>
-                  <SectionTitle
-                    eyebrow="Dakshina & seva"
-                    title="Consultation items"
-                    hint="Tap Send to share a payment link with the customer"
-                  />
-                </div>
-
-                <div
-                  className={`mb-3 flex items-center gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold ${
-                    qrCustomer.length === 10
-                      ? "border-green-300 bg-green-50 text-green-900"
-                      : "border-stone-200 bg-stone-50 text-stone-500"
-                  }`}
-                >
-                  <span
-                    className={`h-2 w-2 shrink-0 rounded-full ${
-                      qrCustomer.length === 10 ? "animate-pulse bg-green-600" : "bg-stone-400"
-                    }`}
-                  />
-                  {qrCustomer.length === 10
-                    ? "Customer connected — choose an item to send"
-                    : "Connect a call to enable Send"}
-                </div>
-
-                {catalogLoading ? (
-                  <p className="flex items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-3 text-sm text-stone-600">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading items…
-                  </p>
-                ) : catalogError ? (
-                  <p className="rounded-2xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
-                    {catalogError}
-                  </p>
-                ) : poojaCatalog.length === 0 ? (
-                  <p className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm text-stone-500">
-                    No consultation items available.
-                  </p>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    {poojaCatalog.map((item) => {
-                      const busy = sendingItemId === item.id;
-                      const isLockedProduct = lockedSendItemId === item.id;
-                      const otherLocked =
-                        lockedSendItemId != null && lockedSendItemId !== item.id;
-                      const canResend =
-                        isLockedProduct && paymentResendIn <= 0 && !busy;
-                      const waitingResend =
-                        isLockedProduct && paymentResendIn > 0 && !busy;
-                      const canSend =
-                        qrCustomer.length === 10 &&
-                        lockedSendItemId == null &&
-                        sendingItemId == null;
-                      const disabled =
-                        qrCustomer.length !== 10 ||
-                        otherLocked ||
-                        (lockedSendItemId == null && sendingItemId != null && !busy) ||
-                        (isLockedProduct && paymentResendIn > 0);
-
-                      return (
-                        <div
-                          key={item.id}
-                          className={`flex aspect-square flex-col rounded-2xl border p-3 ${
-                            otherLocked
-                              ? "border-stone-200 bg-stone-100/90 opacity-70"
-                              : isLockedProduct
-                                ? "border-green-300 bg-green-50/70 shadow-sm"
-                                : "border-[#e8d9c8] bg-gradient-to-br from-white to-[#fff7ed] shadow-sm"
-                          }`}
-                        >
-                          <p className="line-clamp-3 min-h-[3.75rem] text-sm font-semibold leading-snug text-stone-900">
-                            {item.description}
-                          </p>
-                          <div className="mt-auto flex shrink-0 flex-col gap-2 pt-2">
-                            <p className="text-base font-bold tabular-nums text-[#9a3412] sm:text-lg">
-                              ₹{item.amount.toLocaleString("en-IN")}
-                            </p>
-                            <button
-                              type="button"
-                              disabled={disabled && !busy}
-                              onClick={() => {
-                                if (canResend) {
-                                  void handleResendPaymentLink(item);
-                                  return;
-                                }
-                                if (canSend) void handleSendPaymentLink(item);
-                              }}
-                              className={`inline-flex h-9 w-full shrink-0 items-center justify-center rounded-lg text-xs font-bold transition ${
-                                otherLocked || (disabled && !busy && !canResend)
-                                  ? "cursor-not-allowed bg-stone-200 text-stone-500"
-                                  : canResend
-                                    ? "bg-green-700 text-white hover:bg-green-800 active:scale-[0.98]"
-                                    : waitingResend
-                                      ? "cursor-not-allowed bg-stone-300 text-stone-600"
-                                      : "sutra-btn active:scale-[0.98]"
-                              }`}
-                            >
-                              {busy ? (
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                              ) : canResend ? (
-                                "Resend"
-                              ) : waitingResend ? (
-                                `Resend in ${paymentResendIn}s`
-                              ) : otherLocked ? (
-                                "Locked"
-                              ) : (
-                                "Send"
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {paymentLinkResult && (
-                  <p
-                    className={`mt-3 flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm ${
-                      paymentLinkResult.ok
-                        ? "border-green-200 bg-green-50 text-green-900"
-                        : "border-red-200 bg-red-50 text-red-700"
-                    }`}
-                  >
-                    {paymentLinkResult.ok && <Check className="h-4 w-4 shrink-0" />}
-                    {paymentLinkResult.text}
-                  </p>
                 )}
               </section>
 

@@ -79,7 +79,7 @@ export async function initFirebaseAnalytics(): Promise<void> {
   } catch (err) {
     // 400 INVALID_ARGUMENT means the domain is not added to Firebase authorised domains.
     // Go to Firebase Console → Authentication → Settings → Authorised domains
-    // and add: panditji.myastrosutra.online
+    // and add: panditji.myastrosutra.live
     LE("analytics init failed (domain probably not authorised in Firebase Console)", err);
   }
 }

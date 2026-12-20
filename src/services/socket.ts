@@ -155,13 +155,28 @@ function emitCustomerCall(body: string, allowMobileKey: boolean) {
     ),
   );
 
-  // User portal id from socket — never invent; empty if backend omitted it
+  const nestedUser =
+    data.user && typeof data.user === "object"
+      ? (data.user as Record<string, unknown>)
+      : null;
+  const nestedCustomer =
+    data.customerInfo && typeof data.customerInfo === "object"
+      ? (data.customerInfo as Record<string, unknown>)
+      : null;
+  // User portal id from socket — empty if the backend omitted it
   const portalRaw = String(
     data.portalId ??
       data.portal_id ??
+      data.portalID ??
       data.userPortalId ??
       data.user_portal_id ??
+      data.customerPortalId ??
+      data.customer_portal_id ??
       data.portal ??
+      nestedUser?.portalId ??
+      nestedUser?.portal_id ??
+      nestedCustomer?.portalId ??
+      nestedCustomer?.portal_id ??
       "",
   ).trim();
   const portalId = /^\d+$/.test(portalRaw) ? portalRaw : "";

@@ -39,9 +39,9 @@ const PANDIT_CALL_DATA_PATH =
   import.meta.env.VITE_ASTRO_PANDIT_CALL_DATA_URL || "/api/astro/pandit/call-data";
 const CUSTOMER_CALL_DATA_PATH =
   import.meta.env.VITE_ASTRO_CALL_DATA_URL || "/api/astro/call-data";
+const DEFAULT_PORTAL_ID = import.meta.env.VITE_PORTAL_ID || "1028";
 const PANDIT_HISTORY_PATH =
   import.meta.env.VITE_ASTRO_PANDIT_HISTORY_URL || "/api/astro/pandit/history";
-const DEFAULT_PORTAL_ID = import.meta.env.VITE_PORTAL_ID || "1028";
 const SESSION_KEY = "pandit_dashboard_mobile";
 const PROFILE_KEY = "pandit_dashboard_profile";
 const ACTIVE_CALL_KEY = "pandit_dashboard_active_call";
@@ -53,6 +53,8 @@ export type CustomerCallDetails = {
   birthDate: string;
   birthTime: string;
   birthPlace: string;
+  /** User's portal id (from call-data / getdata) — used when sending payment links */
+  portalId: string;
 };
 
 export type ConsultationItem = {
@@ -61,6 +63,8 @@ export type ConsultationItem = {
   category: string;
   amount: number;
   itemType: string;
+  /** Display name from the catalog `productName` field. */
+  productName: string;
   description: string;
   status: number;
   createdAt?: string;
@@ -245,6 +249,19 @@ export async function updatePanditStatus(
   }
 }
 
+function extractPortalId(data: Record<string, unknown>): string {
+  const raw =
+    data.portalId ??
+    data.portal_id ??
+    data.portalID ??
+    data.userPortalId ??
+    data.user_portal_id ??
+    "";
+  const value = String(raw ?? "").trim();
+  if (!value || value === "null" || value === "undefined") return "";
+  return value;
+}
+
 /** "14:30" / "14:30:00" / "2:30 PM" → "2:30 PM" */
 function formatBirthTimeAmPm(raw: string): string {
   const text = raw.trim();
@@ -287,6 +304,7 @@ function mapCustomerDetails(
     birthDate: birthDate || "—",
     birthTime: birthTime || "—",
     birthPlace: birthPlace || "—",
+    portalId: extractPortalId(data),
   };
 }
 
@@ -326,18 +344,17 @@ export async function fetchCustomerDetailsWithRetry(
     birthDate: "—",
     birthTime: "—",
     birthPlace: "—",
+    portalId: "",
   };
   if (msisdn.length !== 10) return fallback;
 
+  let last: CustomerCallDetails | null = null;
   for (let i = 0; i < attempts; i++) {
     try {
       const details = await fetchCustomerDetails(msisdn);
-      if (details && details.fullName && details.fullName !== "Caller") {
-        return details;
-      }
       if (details) {
-        // Keep last non-null result even if name is still placeholder
-        if (i === attempts - 1) return details;
+        last = details;
+        if (details.fullName && details.fullName !== "Caller") break;
       }
     } catch {
       /* retry */
@@ -346,7 +363,13 @@ export async function fetchCustomerDetailsWithRetry(
       await new Promise((r) => window.setTimeout(r, delayMs));
     }
   }
-  return fallback;
+
+  const result = last || fallback;
+  if (!result.portalId) {
+    const fromCallData = await fetchCustomerPortalId(msisdn);
+    if (fromCallData) result.portalId = fromCallData;
+  }
+  return result;
 }
 
 /** GET /api/consultation/items — pooja / stone catalog for Pandit Ji. */
@@ -366,13 +389,17 @@ export async function fetchConsultationItems(): Promise<ConsultationItem[]> {
   return data
     .map((raw) => {
       const row = raw as Record<string, unknown>;
+      const description = String(row.description || "").trim() || "Item";
+      const productName =
+        String(row.productName || row.product_name || "").trim() || description;
       return {
         id: Number(row.id) || 0,
         code: String(row.code || "").trim(),
         category: String(row.category || "").trim() || "Other",
         amount: Number(row.amount) || 0,
         itemType: String(row.itemType || "").trim() || "SERVICE",
-        description: String(row.description || "").trim() || "Item",
+        productName,
+        description,
         status: Number(row.status) || 0,
         createdAt: row.createdAt ? String(row.createdAt) : undefined,
         updatedAt: row.updatedAt ? String(row.updatedAt) : undefined,
