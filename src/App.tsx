@@ -916,6 +916,149 @@ export default function App() {
           profile && (
             <div className="flex flex-1 flex-col pb-4">
 
+              {/* Profile hero */}
+              <section className="sutra-card mb-5 overflow-hidden rounded-3xl">
+                <div className="border-b border-[#e8d9c8] bg-gradient-to-r from-[#fff7ed] via-[#fff7ed]/70 to-transparent px-5 py-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#9a3412]">
+                        Your seat
+                      </p>
+                      <h1 className="font-display text-2xl font-bold text-stone-900">
+                        Namaste, {profile.fullName.split(" ")[0]}
+                      </h1>
+                      <p className="text-sm text-stone-600">{profile.title}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError("");
+                        setSuccess("");
+                        setView("history");
+                      }}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#e8d9c8] bg-white px-3 py-2 text-xs font-bold text-[#9a3412] shadow-sm transition hover:bg-[#fff7ed]"
+                    >
+                      <History className="h-3.5 w-3.5" />
+                      History
+                    </button>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 p-5">
+                  <PanditAvatar
+                    src={profile.imageUrl}
+                    name={profile.fullName}
+                    className="h-20 w-20 shrink-0 rounded-2xl border-2 border-[#e8d9c8] text-xl shadow-md shadow-[#9a3412]/10"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-stone-900">{profile.fullName}</p>
+                    <p className="truncate text-xs text-stone-500">{profile.specialty}</p>
+                    <div className="mt-2">
+                      <StatusPill status={profile.status} />
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Status */}
+              <section className="sutra-card mb-5 rounded-3xl p-4">
+                <SectionTitle
+                  eyebrow="Seva status"
+                  title="Are you available?"
+                  hint="Customers see this live on the talk portal"
+                />
+                <div className="mb-1 flex justify-end">
+                  {saving && <Loader2 className="h-4 w-4 animate-spin text-[#c2410c]" />}
+                </div>
+                <div className="grid gap-2">
+                  {STATUS_OPTIONS.map((opt) => {
+                    const Icon = opt.icon;
+                    const active = normalizeApiStatus(profile.status) === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={saving || loading}
+                        onClick={() => void handleStatusChange(opt.id)}
+                        className={`flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition ${
+                          active ? opt.active : opt.tone
+                        } ${!active ? "hover:border-[#e8d9c8] hover:bg-[#fff7ed]/80" : ""} disabled:opacity-60`}
+                      >
+                        <span
+                          className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
+                            active
+                              ? "border-current/20 bg-white/80"
+                              : "border-stone-200 bg-white"
+                          }`}
+                        >
+                          <Icon className="h-4 w-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold">{opt.label}</p>
+                          <p className="text-[11px] opacity-70">{opt.hint}</p>
+                        </div>
+                        {active && (
+                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-green-700 text-white">
+                            <Check className="h-3 w-3 stroke-[3]" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {success && (
+                  <p className="mt-3 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-900">
+                    <Check className="h-4 w-4 shrink-0" />
+                    {success}
+                  </p>
+                )}
+              </section>
+
+              {/* Caller */}
+              <section className="sutra-card mb-5 rounded-3xl p-4">
+                <div className="mb-3 flex items-start gap-2.5">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-green-200 bg-green-50 text-green-800">
+                    <UserRound className="h-4 w-4" />
+                  </span>
+                  <SectionTitle
+                    eyebrow="Live call"
+                    title="Customer details"
+                    hint="Shown when the consultation connects"
+                  />
+                </div>
+
+                {qrCustomer.length !== 10 ? (
+                  <p className="rounded-2xl border border-dashed border-[#e8d9c8] bg-[#fff7ed]/80 px-3.5 py-4 text-center text-sm text-stone-500">
+                    Waiting for a customer to connect…
+                  </p>
+                ) : callerLoading ? (
+                  <p className="flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-4 text-sm text-stone-600">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Loading kundli profile…
+                  </p>
+                ) : (
+                  <div className="overflow-hidden rounded-2xl border border-[#e8d9c8]">
+                    <table className="w-full text-left text-sm">
+                      <tbody className="divide-y divide-[#e8d9c8]">
+                        {[
+                          ["Name", callerDetails?.fullName || "Caller"],
+                          ["Date of Birth", callerDetails?.birthDate || "—"],
+                          ["Time of Birth", callerDetails?.birthTime || "—"],
+                          ["Place of Birth", callerDetails?.birthPlace || "—"],
+                          ["Portal ID", callerDetails?.portalId || "—"],
+                        ].map(([label, value]) => (
+                          <tr key={label} className="bg-white/90">
+                            <th className="w-[42%] whitespace-nowrap bg-[#fff7ed] px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#9a3412]/80">
+                              {label}
+                            </th>
+                            <td className="px-3.5 py-2.5 font-semibold text-stone-900">{value}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
               {/* Catalog */}
               <section className="sutra-card mb-5 rounded-3xl p-4">
                 <div className="mb-3 flex items-start gap-2.5">
@@ -1072,149 +1215,6 @@ export default function App() {
                     {paymentLinkResult.ok && <Check className="h-4 w-4 shrink-0" />}
                     {paymentLinkResult.text}
                   </p>
-                )}
-              </section>
-
-              {/* Profile hero */}
-              <section className="sutra-card mb-5 overflow-hidden rounded-3xl">
-                <div className="border-b border-[#e8d9c8] bg-gradient-to-r from-[#fff7ed] via-[#fff7ed]/70 to-transparent px-5 py-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#9a3412]">
-                        Your seat
-                      </p>
-                      <h1 className="font-display text-2xl font-bold text-stone-900">
-                        Namaste, {profile.fullName.split(" ")[0]}
-                      </h1>
-                      <p className="text-sm text-stone-600">{profile.title}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setError("");
-                        setSuccess("");
-                        setView("history");
-                      }}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#e8d9c8] bg-white px-3 py-2 text-xs font-bold text-[#9a3412] shadow-sm transition hover:bg-[#fff7ed]"
-                    >
-                      <History className="h-3.5 w-3.5" />
-                      History
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-4 p-5">
-                  <PanditAvatar
-                    src={profile.imageUrl}
-                    name={profile.fullName}
-                    className="h-20 w-20 shrink-0 rounded-2xl border-2 border-[#e8d9c8] text-xl shadow-md shadow-[#9a3412]/10"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-stone-900">{profile.fullName}</p>
-                    <p className="truncate text-xs text-stone-500">{profile.specialty}</p>
-                    <div className="mt-2">
-                      <StatusPill status={profile.status} />
-                    </div>
-                  </div>
-                </div>
-              </section>
-
-              {/* Status */}
-              <section className="sutra-card mb-5 rounded-3xl p-4">
-                <SectionTitle
-                  eyebrow="Seva status"
-                  title="Are you available?"
-                  hint="Customers see this live on the talk portal"
-                />
-                <div className="mb-1 flex justify-end">
-                  {saving && <Loader2 className="h-4 w-4 animate-spin text-[#c2410c]" />}
-                </div>
-                <div className="grid gap-2">
-                  {STATUS_OPTIONS.map((opt) => {
-                    const Icon = opt.icon;
-                    const active = normalizeApiStatus(profile.status) === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        disabled={saving || loading}
-                        onClick={() => void handleStatusChange(opt.id)}
-                        className={`flex items-center gap-3 rounded-2xl border px-3.5 py-3 text-left transition ${
-                          active ? opt.active : opt.tone
-                        } ${!active ? "hover:border-[#e8d9c8] hover:bg-[#fff7ed]/80" : ""} disabled:opacity-60`}
-                      >
-                        <span
-                          className={`flex h-10 w-10 items-center justify-center rounded-xl border ${
-                            active
-                              ? "border-current/20 bg-white/80"
-                              : "border-stone-200 bg-white"
-                          }`}
-                        >
-                          <Icon className="h-4 w-4" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold">{opt.label}</p>
-                          <p className="text-[11px] opacity-70">{opt.hint}</p>
-                        </div>
-                        {active && (
-                          <span className="flex h-5 w-5 items-center justify-center rounded-full bg-green-700 text-white">
-                            <Check className="h-3 w-3 stroke-[3]" />
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {success && (
-                  <p className="mt-3 flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-3.5 py-2.5 text-sm text-green-900">
-                    <Check className="h-4 w-4 shrink-0" />
-                    {success}
-                  </p>
-                )}
-              </section>
-
-              {/* Caller */}
-              <section className="sutra-card mb-5 rounded-3xl p-4">
-                <div className="mb-3 flex items-start gap-2.5">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-green-200 bg-green-50 text-green-800">
-                    <UserRound className="h-4 w-4" />
-                  </span>
-                  <SectionTitle
-                    eyebrow="Live call"
-                    title="Customer details"
-                    hint="Shown when the consultation connects"
-                  />
-                </div>
-
-                {qrCustomer.length !== 10 ? (
-                  <p className="rounded-2xl border border-dashed border-[#e8d9c8] bg-[#fff7ed]/80 px-3.5 py-4 text-center text-sm text-stone-500">
-                    Waiting for a customer to connect…
-                  </p>
-                ) : callerLoading ? (
-                  <p className="flex items-center justify-center gap-2 rounded-2xl border border-stone-200 bg-white px-3.5 py-4 text-sm text-stone-600">
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Loading kundli profile…
-                  </p>
-                ) : (
-                  <div className="overflow-hidden rounded-2xl border border-[#e8d9c8]">
-                    <table className="w-full text-left text-sm">
-                      <tbody className="divide-y divide-[#e8d9c8]">
-                        {[
-                          ["Name", callerDetails?.fullName || "Caller"],
-                          ["Date of Birth", callerDetails?.birthDate || "—"],
-                          ["Time of Birth", callerDetails?.birthTime || "—"],
-                          ["Place of Birth", callerDetails?.birthPlace || "—"],
-                          ["Portal ID", callerDetails?.portalId || "—"],
-                        ].map(([label, value]) => (
-                          <tr key={label} className="bg-white/90">
-                            <th className="w-[42%] whitespace-nowrap bg-[#fff7ed] px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-[#9a3412]/80">
-                              {label}
-                            </th>
-                            <td className="px-3.5 py-2.5 font-semibold text-stone-900">{value}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
                 )}
               </section>
 
